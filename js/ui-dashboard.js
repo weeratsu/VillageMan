@@ -62,43 +62,54 @@ function _yearlySvg(map, o){
 function _usageTrendSvg(map, months, o){
   o=o||{k:'units',bars:true,lines:true}; var k=o.k;
   var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var W=640, H=170, padT=10, padB=34, padL=8, padR=8;
+  var W=1000, H=240, padT=22, padB=30, padL=40, padR=12;
   function py(m){ var p=m.split('-'); return (+p[0]-1)+'-'+p[1]; }
   var cur=months.map(function(m){ return _tv(map[m],k); });
   var prv=months.map(function(m){ return _tv(map[py(m)],k); });
-  var max=Math.max.apply(null, cur.concat(prv).concat([1]));
-  var n=months.length, bw=(W-padL-padR)/n, h=H-padT-padB, out='';
+  var raw=Math.max.apply(null, cur.concat(prv).concat([1]));
+  var step=Math.pow(10,Math.floor(Math.log10(raw/4))), nice=[1,2,2.5,5,10].map(function(x){return x*step;}).filter(function(x){return raw/x<=5;})[0]||step*10;
+  var max=Math.ceil(raw/nice)*nice;
+  var n=months.length, bw=(W-padL-padR)/n, h=H-padT-padB, out='', gid='ug'+Math.random().toString(36).slice(2,7);
+  var Y=function(v){ return H-padB-(v/max)*h; };
+  out+='<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--primary)" stop-opacity=".18"/><stop offset="100%" stop-color="var(--primary)" stop-opacity="0"/></linearGradient></defs>';
+  for(var g=0;g<=max/nice;g++){ var gv=g*nice, gy=Y(gv);
+    out+='<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+gy.toFixed(1)+'" y2="'+gy.toFixed(1)+'" stroke="var(--border)" stroke-width=".6"'+(g?' stroke-dasharray="2 4"':'')+'/>';
+    out+='<text x="'+(padL-8)+'" y="'+(gy+3).toFixed(1)+'" text-anchor="end" font-size="10" fill="var(--text3)">'+Math.round(gv).toLocaleString('en-US')+'</text>'; }
   for(var i=0;i<n;i++){
-    var gx=padL+i*bw, w=bw*0.36, mi=parseInt(months[i].split('-')[1],10)-1;
+    var gx=padL+i*bw, mi=parseInt(months[i].split('-')[1],10)-1, w=Math.min(14,bw*0.22);
     if(o.bars){
-      [[prv[i],gx+bw*0.12,'var(--border2)','var(--bg3)',py(months[i])],[cur[i],gx+bw*0.5,'var(--primary)',(i===n-1)?'var(--primary)':'var(--primary-bg)',months[i]]].forEach(function(s){
-        var v=s[0], bh=(v/max)*h, y=H-padB-bh;
-        out+='<rect x="'+s[1].toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(0,bh).toFixed(1)+'" rx="2" fill="'+s[3]+'" stroke="'+s[2]+'"><title>'+s[4]+': '+_tf(v,k)+'</title></rect>';
-        if(v>0) out+='<text x="'+(s[1]+w/2).toFixed(1)+'" y="'+(y-2).toFixed(1)+'" text-anchor="middle" font-size="6" fill="var(--text3)">'+Math.round(v)+'</text>';
+      [[prv[i],gx+bw/2-w-1.5,'var(--border2)',.55,py(months[i])],[cur[i],gx+bw/2+1.5,'var(--primary)',(i===n-1)?.9:.35,months[i]]].forEach(function(s){
+        var v=s[0]; if(!(v>0)) return; var y=Y(v);
+        out+='<rect x="'+s[1].toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+(H-padB-y).toFixed(1)+'" rx="3" fill="'+s[2]+'" fill-opacity="'+s[3]+'"><title>'+s[4]+': '+_tf(v,k)+'</title></rect>';
       });
     }
-    out+='<text x="'+(gx+bw/2).toFixed(1)+'" y="'+(H-padB+10)+'" text-anchor="middle" font-size="8" fill="var(--text3)">'+MON[mi]+'</text>';
+    out+='<text x="'+(gx+bw/2).toFixed(1)+'" y="'+(H-padB+18)+'" text-anchor="middle" font-size="10.5" fill="var(--text3)">'+MON[mi]+'</text>';
   }
   if(o.lines){
-    [[prv,'var(--text3)',o.bars?0.3:0.5,'4 3',true],[cur,'var(--primary)',o.bars?0.68:0.5,'',false]].forEach(function(s){
-      var pts=[]; for(var q=0;q<n;q++){ if(s[0][q]>0) pts.push([padL+q*bw+bw*s[2], H-padB-(s[0][q]/max)*h, s[0][q], s[4]?py(months[q]):months[q]]); }
-      if(pts.length>1) out+='<path d="'+_smoothPath(pts)+'" fill="none" stroke="'+s[1]+'" stroke-width="1.6"'+(s[3]?' stroke-dasharray="'+s[3]+'"':'')+' stroke-linecap="round"/>';
-      pts.forEach(function(p){ out+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="2.2" fill="'+s[1]+'"><title>'+p[3]+': '+_tf(p[2],k)+'</title></circle>';
-        if(!o.bars) out+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]-4).toFixed(1)+'" text-anchor="middle" font-size="6" fill="var(--text3)">'+Math.round(p[2])+'</text>'; });
+    [[prv,'var(--text3)','3 4',true],[cur,'var(--primary)','',false]].forEach(function(s){
+      var pts=[]; for(var q=0;q<n;q++){ if(s[0][q]>0) pts.push([padL+q*bw+bw/2, Y(s[0][q]), s[0][q], s[3]?py(months[q]):months[q]]); }
+      if(pts.length>1){ var d=_smoothPath(pts);
+        if(!s[3]) out+='<path d="'+d+' L'+pts[pts.length-1][0].toFixed(1)+','+(H-padB)+' L'+pts[0][0].toFixed(1)+','+(H-padB)+' Z" fill="url(#'+gid+')"/>';
+        out+='<path d="'+d+'" fill="none" stroke="'+s[1]+'" stroke-width="'+(s[3]?1:1.4)+'"'+(s[2]?' stroke-dasharray="'+s[2]+'" opacity=".7"':'')+' stroke-linecap="round" stroke-linejoin="round"/>'; }
+      pts.forEach(function(p,idx){ var last=!s[3]&&idx===pts.length-1;
+        out+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+(last?3.2:s[3]?1.6:2.2)+'" fill="'+(s[3]?s[1]:'var(--bg,#fff)')+'" stroke="'+s[1]+'" stroke-width="1.2"'+(s[3]?' opacity=".7"':'')+'><title>'+p[3]+': '+_tf(p[2],k)+'</title></circle>';
+        if(!s[3]) out+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]-8).toFixed(1)+'" text-anchor="middle" font-size="9.5" font-weight="'+(last?'700':'500')+'" fill="'+(last?'var(--primary)':'var(--text2)')+'">'+Math.round(p[2]).toLocaleString('en-US')+'</text>'; });
     });
+  } else if(o.bars){
+    for(var b=0;b<n;b++){ if(cur[b]>0) out+='<text x="'+(padL+b*bw+bw/2+1.5+Math.min(14,bw*0.22)/2).toFixed(1)+'" y="'+(Y(cur[b])-5).toFixed(1)+'" text-anchor="middle" font-size="9" fill="var(--text2)">'+Math.round(cur[b]).toLocaleString('en-US')+'</text>'; }
   }
   if(o.avg){
-    [[cur,'var(--primary)','\u0e40\u0e09\u0e25\u0e35\u0e48\u0e22\u0e1b\u0e35\u0e19\u0e35\u0e49',-3],[prv,'var(--text3)','\u0e40\u0e09\u0e25\u0e35\u0e48\u0e22\u0e1b\u0e35\u0e01\u0e48\u0e2d\u0e19',9]].forEach(function(s){
+    [[cur,'var(--primary)','\u0e40\u0e09\u0e25\u0e35\u0e48\u0e22\u0e1b\u0e35\u0e19\u0e35\u0e49',-5],[prv,'var(--text3)','\u0e40\u0e09\u0e25\u0e35\u0e48\u0e22\u0e1b\u0e35\u0e01\u0e48\u0e2d\u0e19',12]].forEach(function(s){
       var nz=s[0].filter(function(v){return v>0;}); if(!nz.length) return;
-      var a=nz.reduce(function(x,y){return x+y;},0)/nz.length, ay=H-padB-(a/max)*h;
-      out+='<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+ay.toFixed(1)+'" y2="'+ay.toFixed(1)+'" stroke="'+s[1]+'" stroke-width="1" stroke-dasharray="2 3" opacity=".8"><title>'+s[2]+': '+_tf(a,k)+'</title></line>';
-      out+='<text x="'+(W-padR-2)+'" y="'+(ay+s[3]).toFixed(1)+'" text-anchor="end" font-size="7" fill="'+s[1]+'">'+s[2]+' '+_tf(a,k)+'</text>';
+      var a=nz.reduce(function(x,y){return x+y;},0)/nz.length, ay=Y(a);
+      out+='<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+ay.toFixed(1)+'" y2="'+ay.toFixed(1)+'" stroke="'+s[1]+'" stroke-width=".8" stroke-dasharray="4 4" opacity=".6"/>';
+      out+='<text x="'+(W-padR)+'" y="'+(ay+s[3]).toFixed(1)+'" text-anchor="end" font-size="9.5" fill="'+s[1]+'">'+s[2]+' '+_tf(a,k)+'</text>';
     });
   }
-  var ly=H-8;
-  out+='<rect x="'+(W/2-90)+'" y="'+(ly-7)+'" width="9" height="8" fill="var(--bg3)" stroke="var(--border2)"/><text x="'+(W/2-77)+'" y="'+ly+'" font-size="8" fill="var(--text3)">\u0e1b\u0e35\u0e01\u0e48\u0e2d\u0e19</text>';
-  out+='<rect x="'+(W/2+10)+'" y="'+(ly-7)+'" width="9" height="8" fill="var(--primary-bg)" stroke="var(--primary)"/><text x="'+(W/2+23)+'" y="'+ly+'" font-size="8" fill="var(--text3)">\u0e1b\u0e35\u0e19\u0e35\u0e49</text>';
-  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMid meet">'+out+'</svg>';
+  var lx=padL;
+  out+='<circle cx="'+(lx+4)+'" cy="9" r="3.5" fill="var(--primary)"/><text x="'+(lx+12)+'" y="12.5" font-size="10.5" fill="var(--text2)">\u0e1b\u0e35\u0e19\u0e35\u0e49</text>';
+  out+='<circle cx="'+(lx+64)+'" cy="9" r="3.5" fill="var(--text3)" opacity=".6"/><text x="'+(lx+72)+'" y="12.5" font-size="10.5" fill="var(--text3)">\u0e1b\u0e35\u0e01\u0e48\u0e2d\u0e19</text>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;max-height:300px;display:block;font-family:inherit" preserveAspectRatio="xMidYMid meet">'+out+'</svg>';
 }
 function _usageYoyRows(map, months, k){
   var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
