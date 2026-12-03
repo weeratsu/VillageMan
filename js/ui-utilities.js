@@ -616,6 +616,7 @@ async function renderBills(){
   if(typeof _setBillSaveBtn==='function'){ try{ _setBillSaveBtn(); }catch(e){} }
   try{ await _autoUpdateFromUL(); }catch(e){ console.error('auto-update from UL:',e); }
   try{ _renderNewBillBanner(D); }catch(e){ console.error('new-bill banner:',e); }
+  try{ await _autoAddNewBills(D); }catch(e){ console.error('auto-add from UL:',e); }
 }
 
 /* When a meter is picked: show its fixed info + carry previous reading from its most recent bill. */
@@ -1629,6 +1630,32 @@ function _ulNewPeriods(D){
     });
   });
   return out.sort(function(a,b){ return a.period.localeCompare(b.period); });
+}
+/* Auto-add (Dec 3 2026): new UtilityLog periods are added as bills on page open, once per session.
+   Central readings are applied later by applyCentralReadings() (same period) - nothing to type. */
+var _ulAutoAdding=false, _ulAutoAddDone={};
+async function _autoAddNewBills(D){
+  if(_ulAutoAdding) return;
+  var list=_ulNewPeriods(D).filter(function(j){ return !_ulAutoAddDone[j.meterId+'|'+j.period]; });
+  if(!list.length) return;
+  _ulAutoAdding=true; var added=[];
+  try{
+    for(var k=0;k<list.length;k++){
+      var j=list[k]; _ulAutoAddDone[j.meterId+'|'+j.period]=1;
+      await billAddFromUL(j.meterId, j.period);
+      var rec=_readBillForm(); if(!rec.meter_id||!rec.period) continue;
+      var cur=await window.CM_REPO.all();
+      if((cur.utility_bills||[]).some(function(x){ return x.meter_id===rec.meter_id && x.period===rec.period; })) continue;
+      var m=(cur.meters||[]).find(function(x){ return x.id===rec.meter_id; });
+      if(m){ rec.purpose=m.purpose; rec.utility_type=m.utility_type; rec.provider=m.provider; rec.meter_no=m.meter_no; rec.reference_no=m.reference_no; }
+      await window.CM_REPO.add('utility_bills', rec);
+      added.push((j.kind==='water'?'\ud83d\udca7 ':'\u26a1 ')+j.period);
+    }
+  } finally {
+    _ulAutoAdding=false;
+    if(typeof clearBillForm==='function'){ try{ clearBillForm(); }catch(e){} }
+  }
+  if(added.length){ U.toast('\u2705 Auto-added from UtilityLog: '+added.join(', ')); await renderBills(); }
 }
 function _renderNewBillBanner(D){
   var el=document.getElementById('bl-newbanner'); if(!el) return;
