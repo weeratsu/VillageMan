@@ -30,7 +30,19 @@ if not defined PY (
   echo [%DATE% %TIME%] python not found - meter photos NOT processed>>"%~dp0gmount_log.txt"
   exit /b 0
 )
+REM ---- v6 (Dec 3 2026): count inbox photos first; publish to VillageManPublic only if there were new ones.
+set "_new=0"
+for /f %%c in ('dir /s /b /a-d "%~dp0..\meter-photos\inbox" 2^>nul ^| find /c /v ""') do set "_new=%%c"
 "%PY%" organize_meter_photos.py
+
+if "%_new%"=="0" (
+  echo No new photos in inbox - skip publish.
+) else (
+  echo.
+  echo %_new% new photo^(s^) - publishing to VillageManPublic...
+  call "%~dp0..\..\VillageManPublic\scripts\update_public.bat"
+  cd /d "%~dp0"
+)
 
 echo.
 echo Done - closing automatically...
